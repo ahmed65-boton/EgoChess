@@ -20,7 +20,7 @@ bool Platform::init(const char* title, int w, int h) {
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
         if (!SDL_Init(SDL_INIT_VIDEO)) return false;
     }
-    window_ = SDL_CreateWindow(title, w, h+40, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_BORDERLESS);
+    window_ = SDL_CreateWindow(title, w, h+34, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_BORDERLESS);
     if (!window_) return false;
     renderer_ = SDL_CreateRenderer(window_, nullptr);
     if (!renderer_) renderer_ = SDL_CreateRenderer(window_, "software");
@@ -78,7 +78,7 @@ void Platform::update_viewport() {
     pixel_w_=pw;pixel_h_=ph;window_w_=ww;window_h_=wh;
     chrome_scale_=std::clamp(SDL_GetWindowDisplayScale(window_),.75f,4.f);
     bool show=custom_chrome_ && !(SDL_GetWindowFlags(window_)&SDL_WINDOW_FULLSCREEN);
-    chrome_h_px_=show?std::round(40*chrome_scale_):0.f;
+    chrome_h_px_=show?std::round(34*chrome_scale_):0.f;
     chrome_h_window_=chrome_h_px_*wh/ph;
     chrome_btn_window_=46*chrome_scale_*ww/pw;
     const float available=std::max(1.f,ph-chrome_h_px_);
@@ -236,61 +236,91 @@ void Platform::free_chrome(){
 void Platform::draw_chrome(){
     if(chrome_h_px_<=0)return;
     const float s=chrome_scale_,h=chrome_h_px_,bw=46*s;
+    constexpr unsigned bar=0x10171c, divider=0x29363d, fg=0xc9d5d6;
     auto color=[&](unsigned c){SDL_SetRenderDrawColor(renderer_,c>>16,(c>>8)&255,c&255,255);};
     auto rect=[&](float x,float y,float w,float height,unsigned c){
         color(c);SDL_FRect r{std::round(x),std::round(y),std::round(w),std::round(height)};
         SDL_RenderFillRect(renderer_,&r);
     };
-    auto stroke=[&](float x,float y,float x2,float y2,unsigned c){
-        color(c);SDL_RenderLine(renderer_,std::round(x),std::round(y),std::round(x2),std::round(y2));
+    // Small physical-pixel radii avoid a full-size UI layer or extra textures.
+    auto rounded=[&](float x,float y,float w,float hh,float radius,unsigned c){
+        const int r=std::max(1,int(std::round(radius)));
+        rect(x,y+r,w,hh-2*r,c);rect(x+r,y,w-2*r,hh,c);
+        for(int i=0;i<r;++i){
+            float dy=float(r-i)-.5f;
+            float inset=float(r)-std::sqrt(std::max(0.f,float(r*r)-dy*dy));
+            rect(x+inset,y+i,w-2*inset,1,c);
+            rect(x+inset,y+hh-i-1,w-2*inset,1,c);
+        }
     };
-    rect(0,0,float(pixel_w_),h,0x0c1217);
-    rect(0,h-1,float(pixel_w_),1,0x34434b);
-    // A single browser-style active app tab, without embedding a browser.
-    rect(9*s,8*s,170*s,h-8*s,0x0e181e);
-    rect(10*s,9*s,168*s,h-9*s,0x1b242b);
-    rect(19*s,15*s,15*s,15*s,0x8fd7b6);
-    stroke(22*s,18*s,30*s,18*s,0x163226);
-    stroke(22*s,18*s,22*s,27*s,0x163226);
-    stroke(22*s,22*s,28*s,22*s,0x163226);
-    stroke(22*s,27*s,30*s,27*s,0x163226);
+    auto stroke=[&](float x,float y,float x2,float y2,unsigned c){
+        color(c);
+        const float dx=x2-x,dy=y2-y,len=std::hypot(dx,dy);
+        if(len<.5f)return;
+        const float nx=-dy/len*std::max(.55f,.65f*s),ny=dx/len*std::max(.55f,.65f*s);
+        SDL_FColor fc{float((c>>16)&255)/255.f,float((c>>8)&255)/255.f,float(c&255)/255.f,1.f};
+        SDL_Vertex v[]={
+            {{x+nx,y+ny},fc,{0,0}},{{x2+nx,y2+ny},fc,{0,0}},
+            {{x2-nx,y2-ny},fc,{0,0}},{{x-nx,y-ny},fc,{0,0}}};
+        const int indices[]={0,1,2,0,2,3};
+        SDL_RenderGeometry(renderer_,nullptr,v,4,indices,6);
+    };
+    // A single uninterrupted, app-specific chrome strip (no fake browser tab).
+    rect(0,0,float(pixel_w_),h,bar);
+    rect(0,h-1,float(pixel_w_),1,divider);
+    const float cy=h*.5f;
+    rounded(14*s,cy-11*s,22*s,22*s,6*s,0x25483b);
+    // Original minimal crown mark; the same mint accent as the game UI.
+    stroke(19*s,cy-3*s,22*s,cy+3*s,0x8fd7b6);
+    stroke(22*s,cy+3*s,25*s,cy-5*s,0x8fd7b6);
+    stroke(25*s,cy-5*s,28*s,cy+3*s,0x8fd7b6);
+    stroke(28*s,cy+3*s,31*s,cy-3*s,0x8fd7b6);
+    stroke(21*s,cy+5*s,29*s,cy+5*s,0x8fd7b6);
     if(chrome_raster_!=s){
         free_chrome();
         const char* win=std::getenv("WINDIR");
         const std::string path=win?std::string(win)+"/Fonts/segoeuib.ttf":"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
         chrome_font_=TTF_OpenFont(path.c_str(),15*s);
         if(chrome_font_){
-            auto surface=TTF_RenderText_Blended(chrome_font_,"EgoChess",8,SDL_Color{233,239,237,255});
-            if(surface){chrome_title_=SDL_CreateTextureFromSurface(renderer_,surface);SDL_DestroySurface(surface);}
+            auto surface=TTF_RenderText_Blended(chrome_font_,"EgoChess",8,SDL_Color{235,242,240,255});
+            if(surface){
+                chrome_title_=SDL_CreateTextureFromSurface(renderer_,surface);SDL_DestroySurface(surface);
+                if(chrome_title_)SDL_SetTextureScaleMode(chrome_title_,SDL_SCALEMODE_LINEAR);
+            }
         }
         chrome_raster_=s;
     }
     if(chrome_title_){
         float tw=0,th=0;
         if(SDL_GetTextureSize(chrome_title_,&tw,&th)){
-            SDL_FRect dst{std::round(43*s),std::round((h-th)/2+3*s),tw,th};
+            SDL_FRect dst{std::round(45*s),std::round((h-th)/2),tw,th};
             SDL_RenderTexture(renderer_,chrome_title_,nullptr,&dst);
         }
     }
     float mx=0,my=0;SDL_GetMouseState(&mx,&my);
-    int hot=chrome_button(mx,my);
-    bool maximized=(SDL_GetWindowFlags(window_)&SDL_WINDOW_MAXIMIZED)!=0;
+    const int hot=chrome_button(mx,my);
+    const bool maximized=(SDL_GetWindowFlags(window_)&SDL_WINDOW_MAXIMIZED)!=0;
     for(int i=0;i<3;++i){
-        float x=pixel_w_-(3-i)*bw,cx=x+bw*.5f,cy=h*.5f;
-        if(hot==i)rect(x,0,bw,h-1,i==2?0xcc4652:0x293942);
-        unsigned icon=0xe5ece9;
-        if(i==0)stroke(cx-5*s,cy+3*s,cx+5*s,cy+3*s,icon);
+        const float x=pixel_w_-(3-i)*bw,cx=x+bw*.5f;
+        const unsigned hover= i==2 ? (chrome_pressed_==i?0x98414b:0x71353f) :
+                                     (chrome_pressed_==i?0x3d535d:0x293942);
+        if(hot==i)rounded(x+5*s,cy-12*s,bw-10*s,24*s,6*s,hover);
+        const unsigned icon=hot==i?0xffffff:fg;
+        if(i==0)stroke(cx-5*s,cy+2*s,cx+5*s,cy+2*s,icon);
         else if(i==1){
-            color(icon);
             if(maximized){
-                SDL_FRect back{std::round(cx-2*s),std::round(cy-6*s),8*s,8*s};
-                SDL_RenderRect(renderer_,&back);
-                rect(cx-6*s,cy-2*s,9*s,9*s,hot==i?0x293942:0x0c1217);
-                color(icon);SDL_FRect front{std::round(cx-6*s),std::round(cy-2*s),8*s,8*s};
-                SDL_RenderRect(renderer_,&front);
+                // Restore icon: overlapping windows with clear front edge.
+                stroke(cx-2*s,cy-6*s,cx+6*s,cy-6*s,icon);
+                stroke(cx+6*s,cy-6*s,cx+6*s,cy+2*s,icon);
+                stroke(cx-6*s,cy-2*s,cx+2*s,cy-2*s,icon);
+                stroke(cx+2*s,cy-2*s,cx+2*s,cy+6*s,icon);
+                stroke(cx+2*s,cy+6*s,cx-6*s,cy+6*s,icon);
+                stroke(cx-6*s,cy+6*s,cx-6*s,cy-2*s,icon);
             }else{
-                SDL_FRect r{std::round(cx-5*s),std::round(cy-5*s),10*s,10*s};
-                SDL_RenderRect(renderer_,&r);
+                stroke(cx-5*s,cy-5*s,cx+5*s,cy-5*s,icon);
+                stroke(cx+5*s,cy-5*s,cx+5*s,cy+5*s,icon);
+                stroke(cx+5*s,cy+5*s,cx-5*s,cy+5*s,icon);
+                stroke(cx-5*s,cy+5*s,cx-5*s,cy-5*s,icon);
             }
         }else{
             stroke(cx-5*s,cy-5*s,cx+5*s,cy+5*s,icon);
