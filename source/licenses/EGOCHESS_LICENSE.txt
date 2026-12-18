@@ -1,0 +1,5 @@
+EgoChess — proprietary packaging for this project stage.
+Application code is provided as source in the EgoChess project tree.
+Bundled third-party:
+- SDL3, SDL3_ttf, nlohmann-json, Catch2: per their respective licenses (vcpkg/SPDX)
+- Stockfish: GPLv3 (separate executable only). See STOCKFISH_GPLv3_NOTICE.txt

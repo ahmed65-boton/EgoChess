@@ -1,0 +1,15 @@
+Stockfish is free software distributed under the GNU General Public License version 3 (GPLv3).
+
+This EgoChess distribution may bundle a Stockfish executable (stockfish.exe) solely as a
+separate program. Stockfish is NOT linked into EgoChess.
+
+If stockfish.exe is included:
+- The corresponding Stockfish source code is available from the official Stockfish project:
+  https://github.com/official-stockfish/Stockfish
+- A copy of the GPLv3 license text is provided in licenses/GPLv3.txt
+- You may replace stockfish.exe with any UCI-compatible engine of your choice.
+
+EgoChess itself is a separate work and communicates with Stockfish only via the UCI protocol
+(standard input/output of a child process).
+
+For the full GPLv3 terms, see licenses/GPLv3.txt or https://www.gnu.org/licenses/gpl-3.0.html
